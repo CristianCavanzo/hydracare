@@ -1,0 +1,146 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum BiologicalSex {
+  MALE
+  FEMALE
+  PREFER_NOT_TO_SAY
+}
+
+enum Gender {
+  MASCULINE
+  FEMININE
+  NON_BINARY
+  PREFER_NOT_TO_SAY
+}
+
+enum ActivityLevel {
+  LOW
+  MEDIUM
+  HIGH
+}
+
+enum HydrationLogSource {
+  QUICK_ADD
+  CUSTOM
+  MANUAL
+}
+
+model User {
+  id                String             @id @default(cuid())
+  name              String?
+  email             String?            @unique
+  emailVerified     DateTime?
+  image             String?
+  accounts          Account[]
+  sessions          Session[]
+  hydrationProfile  HydrationProfile?
+  createdAt         DateTime           @default(now())
+  updatedAt         DateTime           @updatedAt
+}
+
+model Account {
+  id                String  @id @default(cuid())
+  userId            String
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String? @db.Text
+  access_token      String? @db.Text
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String? @db.Text
+  session_state     String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+}
+
+model Session {
+  id           String   @id @default(cuid())
+  sessionToken String   @unique
+  userId       String
+  expires      DateTime
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model VerificationToken {
+  identifier String
+  token      String
+  expires    DateTime
+
+  @@unique([identifier, token])
+}
+
+model HydrationProfile {
+  id                      String             @id @default(cuid())
+  userId                  String             @unique
+  user                    User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name                    String?
+  weightKg                Float
+  biologicalSex           BiologicalSex      @default(PREFER_NOT_TO_SAY)
+  gender                  Gender             @default(PREFER_NOT_TO_SAY)
+  activityLevel           ActivityLevel      @default(LOW)
+  glassSizeMl             Int                @default(250)
+  customGlassSizeMl       Int?
+  calculatedDailyGoalMl   Int
+  manualDailyGoalMl       Int?
+  activeDailyGoalMl       Int
+  reminderStartTime       String             @default("08:00")
+  reminderEndTime         String             @default("20:00")
+  reminderIntervalMinutes Int                @default(60)
+  allowRemindersAfterGoal Boolean            @default(false)
+  remindersEnabled        Boolean            @default(true)
+  timezone                String             @default("America/Bogota")
+  lastReminderSentAt      DateTime?
+  logs                    HydrationLog[]
+  pushSubscriptions       PushSubscription[]
+  createdAt               DateTime           @default(now())
+  updatedAt               DateTime           @updatedAt
+
+  @@index([timezone])
+  @@index([remindersEnabled])
+}
+
+model HydrationLog {
+  id         String             @id @default(cuid())
+  profileId  String
+  profile    HydrationProfile   @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  amountMl   Int
+  source     HydrationLogSource @default(QUICK_ADD)
+  note       String?
+  loggedAt   DateTime           @default(now())
+  localDate  String
+  createdAt  DateTime           @default(now())
+
+  @@index([profileId, localDate])
+  @@index([profileId, loggedAt])
+}
+
+model PushSubscription {
+  id          String           @id @default(cuid())
+  profileId   String
+  profile     HydrationProfile @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  endpoint    String           @unique
+  p256dh      String
+  auth        String
+  userAgent   String?
+  deviceLabel String?
+  active      Boolean          @default(true)
+  lastUsedAt  DateTime?
+  failedAt    DateTime?
+  failReason  String?
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+
+  @@index([profileId, active])
+}
