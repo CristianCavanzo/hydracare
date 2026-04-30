@@ -6,8 +6,12 @@ export function shouldSendReminder(
     todayLogs: HydrationLog[],
     now: Date,
 ) {
-    if (!profile.remindersEnabled)
+    const INTERVAL_GRACE_MINUTES = 2;
+
+    if (!profile.remindersEnabled) {
         return { allowed: false, reason: 'REMINDERS_DISABLED' as const };
+    }
+
     if (
         !isNowInsideWindow(
             now,
@@ -35,8 +39,15 @@ export function shouldSendReminder(
     if (profile.lastReminderSentAt) {
         const minutesSinceLast =
             (now.getTime() - profile.lastReminderSentAt.getTime()) / 1000 / 60;
-        if (minutesSinceLast < profile.reminderIntervalMinutes) {
-            return { allowed: false, reason: 'INTERVAL_NOT_REACHED' as const };
+
+        const minutesUntilNext =
+            profile.reminderIntervalMinutes - minutesSinceLast;
+
+        if (minutesUntilNext > INTERVAL_GRACE_MINUTES) {
+            return {
+                allowed: false,
+                reason: 'INTERVAL_NOT_REACHED' as const,
+            };
         }
     }
 
@@ -51,26 +62,26 @@ export function shouldSendReminder(
 const DEFAULT_NICKNAME = 'piojosa';
 
 const riskAnalystHydrationMessages = [
-  "{nickname}, riesgo detectado: baja hidratación. Mitigación inmediata: tomar agua.",
-  "Alerta de riesgo operativo: tu vasito sigue pendiente.",
-  "{nickname}, análisis rápido: si tomas agua ahora, reduces el riesgo de andar modo pasa.",
-  "Riesgo alto de deshidratación. Acción correctiva: unos traguitos de agua.",
-  "Control preventivo activado: toma agua antes de que el cuerpo escale el caso.",
-  "{nickname}, hallazgo crítico: no has hidratado suficiente. Plan de acción: agua.",
-  "Matriz de riesgo actualizada: probabilidad alta de sed, impacto evitable.",
-  "Caso en monitoreo: tu hidratación. Recomendación: tomar agua ya.",
-  "Debida diligencia corporal: toma agua, {nickname}.",
-  "Riesgo residual aceptable solo después de tomar agua.",
-  "Tu cuerpo abrió un ticket de riesgo: necesita agua.",
-  "Plan de mitigación aprobado: vasito de agua ahora.",
-  "{nickname}, no dejemos que este riesgo se materialice. Toma agua.",
-  "Análisis concluido: tomar agua es la mejor decisión del día.",
-  "Reporte de control interno: falta agüita.",
-  "Indicador en amarillo: hidratación bajando. Acción: tomar agua.",
-  "Riesgo reputacional para tus riñoncitos si ignoras este mensaje.",
-  "Evaluación de riesgo: sed silenciosa. Tratamiento: agua inmediata.",
-  "Comité de riesgos decidió que debes tomar agua.",
-  "{nickname}, este control no se posterga: toma agua."
+    '{nickname}, riesgo detectado: baja hidratación. Mitigación inmediata: tomar agua.',
+    'Alerta de riesgo operativo: tu vasito sigue pendiente.',
+    '{nickname}, análisis rápido: si tomas agua ahora, reduces el riesgo de andar modo pasa.',
+    'Riesgo alto de deshidratación. Acción correctiva: unos traguitos de agua.',
+    'Control preventivo activado: toma agua antes de que el cuerpo escale el caso.',
+    '{nickname}, hallazgo crítico: no has hidratado suficiente. Plan de acción: agua.',
+    'Matriz de riesgo actualizada: probabilidad alta de sed, impacto evitable.',
+    'Caso en monitoreo: tu hidratación. Recomendación: tomar agua ya.',
+    'Debida diligencia corporal: toma agua, {nickname}.',
+    'Riesgo residual aceptable solo después de tomar agua.',
+    'Tu cuerpo abrió un ticket de riesgo: necesita agua.',
+    'Plan de mitigación aprobado: vasito de agua ahora.',
+    '{nickname}, no dejemos que este riesgo se materialice. Toma agua.',
+    'Análisis concluido: tomar agua es la mejor decisión del día.',
+    'Reporte de control interno: falta agüita.',
+    'Indicador en amarillo: hidratación bajando. Acción: tomar agua.',
+    'Riesgo reputacional para tus riñoncitos si ignoras este mensaje.',
+    'Evaluación de riesgo: sed silenciosa. Tratamiento: agua inmediata.',
+    'Comité de riesgos decidió que debes tomar agua.',
+    '{nickname}, este control no se posterga: toma agua.',
 ];
 
 const hydrationMessages = [
@@ -98,9 +109,8 @@ const hydrationMessages = [
     'Tu agua no se va a tomar sola.',
     'Alerta suave: toca hidratarse.',
     'Pausa de reina: toma agua y vuelve con más energía.',
-    ...riskAnalystHydrationMessages
+    ...riskAnalystHydrationMessages,
 ];
-
 
 const finalDayMessages = [
     'Estoy muy orgulloso de ti. Hoy diste lo mejor que pudiste, y espero que hayas logrado todo lo que te propusiste. Descansa, mañana seguimos.',
