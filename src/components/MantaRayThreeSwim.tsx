@@ -4,160 +4,162 @@ import { useEffect, useRef, useState } from "react";
 import type { Mesh, Object3D } from "three";
 
 // ─── Config ─────────────────────────────────────────────────────────────────
-const ANIMATION_MS   = 10_500;   // 10.5 s
-const MODEL_URL      = "/models/manta-ray.glb";
-const NUM_SEGMENTS   = 5;
-const NUM_BUBBLES    = 28;
+const ANIMATION_MS = 21_500;
+const MODEL_URL = "/models/manta-ray.v1.glb";
+const NUM_BUBBLES = 28;
 
-type ThreeModule           = typeof import("three");
+type ThreeModule = typeof import("three");
 type GLTFLoaderConstructor = typeof import("three/examples/jsm/loaders/GLTFLoader.js").GLTFLoader;
 
-type Pt  = { x: number; y: number };
-type Seg = { start: Pt; control: Pt; end: Pt };
-
 // ─── Helpers ─────────────────────────────────────────────────────────────────
-function isThreeMesh(o: Object3D): o is Mesh { return (o as Mesh).isMesh === true; }
-function rnd(a: number, b: number) { return a + Math.random() * (b - a); }
-
-function bezierPt(s: Pt, c: Pt, e: Pt, t: number): Pt {
-  const i = 1 - t;
-  return { x: i*i*s.x + 2*i*t*c.x + t*t*e.x, y: i*i*s.y + 2*i*t*c.y + t*t*e.y };
+function isThreeMesh(o: Object3D): o is Mesh {
+  return (o as Mesh).isMesh === true;
 }
-function bezierDeriv(s: Pt, c: Pt, e: Pt, t: number): Pt {
-  return { x: 2*(1-t)*(c.x-s.x)+2*t*(e.x-c.x), y: 2*(1-t)*(c.y-s.y)+2*t*(e.y-c.y) };
+
+function rnd(min: number, max: number) {
+  return min + Math.random() * (max - min);
 }
-function easeInOut(t: number) { return t<0.5 ? 2*t*t : 1-Math.pow(-2*t+2,2)/2; }
 
-// ─── Multi-segment roaming path ──────────────────────────────────────────────
-function buildPath(vw: number, vh: number): Seg[] {
-  const mg = 2.0, hw = vw/2, hh = vh/2;
+function damp(current: number, target: number, lambda: number, delta: number) {
+  return current + (target - current) * (1 - Math.exp(-lambda * delta));
+}
 
-  const edge = (side: number): Pt => {
-    if (side===0) return { x: -hw-mg, y: rnd(-hh*.8, hh*.8) };
-    if (side===1) return { x: rnd(-hw*.8, hw*.8), y:  hh+mg };
-    if (side===2) return { x:  hw+mg, y: rnd(-hh*.8, hh*.8) };
-                  return { x: rnd(-hw*.8, hw*.8), y: -hh-mg };
-  };
+function lerpAngle(current: number, target: number, lambda: number, delta: number) {
+  let diff = target - current;
+  while (diff > Math.PI) diff -= Math.PI * 2;
+  while (diff < -Math.PI) diff += Math.PI * 2;
+  return current + diff * (1 - Math.exp(-lambda * delta));
+}
 
-  const startSide = Math.floor(Math.random()*4);
-  const endSide   = (startSide+2)%4;
+function easeInOutSine(t: number) {
+  return -(Math.cos(Math.PI * t) - 1) / 2;
+}
 
-  // Inner waypoints - guarantee screen coverage
-  const inner: Pt[] = Array.from({ length: 4 }, () => ({
-    x: rnd(-hw*.75, hw*.75),
-    y: rnd(-hh*.75, hh*.75),
-  }));
+function buildLivingSwimCurve(THREE: ThreeModule, viewW: number, viewH: number) {
+  const insetX = Math.max(0.8, viewW * 0.07);
+  const halfW = viewW / 2;
+  const yLimit = Math.max(1.25, viewH * 0.28);
+  const rightToLeft = Math.random() > 0.5;
 
-  // Optionally splice in a loop-back point so the manta "turns around"
-  if (Math.random() > 0.35) {
-    const pivot = inner[Math.floor(Math.random()*inner.length)];
-    inner.push({
-      x: pivot.x + rnd(-hw*.45, hw*.45),
-      y: pivot.y + rnd(-hh*.45, hh*.45),
-    });
-  }
+  const startX = -halfW + insetX;
+  const endX = halfW - insetX;
 
-  const wpts: Pt[] = [edge(startSide), ...inner.slice(0, NUM_SEGMENTS-1), edge(endSide)];
+  const points = [
+    new THREE.Vector3(startX, rnd(-yLimit * 0.3, yLimit * 0.15), 0),
+    new THREE.Vector3(-viewW * 0.38, rnd(-yLimit * 0.65, yLimit * 0.6), 0),
+    new THREE.Vector3(-viewW * 0.18, rnd(-yLimit * 0.85, yLimit * 0.85), 0),
+    new THREE.Vector3(viewW * 0.04, rnd(-yLimit * 0.5, yLimit * 0.75), 0),
+    new THREE.Vector3(viewW * 0.24, rnd(-yLimit * 0.9, yLimit * 0.78), 0),
+    new THREE.Vector3(viewW * 0.44, rnd(-yLimit * 0.62, yLimit * 0.55), 0),
+    new THREE.Vector3(endX, rnd(-yLimit * 0.25, yLimit * 0.18), 0),
+  ];
 
-  return wpts.slice(0,-1).map((pt, i) => {
-    const nxt = wpts[i+1];
-    return {
-      start: pt,
-      control: {
-        x: (pt.x+nxt.x)/2 + rnd(-hw*.6, hw*.6),
-        y: (pt.y+nxt.y)/2 + rnd(-hh*.6, hh*.6),
-      },
-      end: nxt,
-    };
-  });
+  if (rightToLeft) points.reverse();
+
+  return new THREE.CatmullRomCurve3(points, false, "catmullrom", 0.5);
 }
 
 // ─── Component ───────────────────────────────────────────────────────────────
 export function MantaRayThreeSwim({ runId }: { runId: number }) {
-  const mountRef    = useRef<HTMLDivElement|null>(null);
+  const mountRef = useRef<HTMLDivElement | null>(null);
   const [active, setActive] = useState(0);
 
   useEffect(() => {
     if (!runId) return;
     setActive(runId);
-    const t = window.setTimeout(() => setActive(0), ANIMATION_MS+400);
-    return () => window.clearTimeout(t);
   }, [runId]);
 
   useEffect(() => {
     if (!active || !mountRef.current) return;
 
-    let frameId   = 0;
+    let frameId = 0;
     let cancelled = false;
-    let dispose: (()=>void)|null = null;
+    let dispose: (() => void) | null = null;
 
     async function run() {
-      if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
+      if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) {
+        setActive(0);
+        return;
+      }
+
       if (!mountRef.current) return;
 
       try {
         const THREE: ThreeModule = await import("three");
-        const { GLTFLoader }: { GLTFLoader: GLTFLoaderConstructor } =
-          await import("three/examples/jsm/loaders/GLTFLoader.js");
+        const { GLTFLoader }: { GLTFLoader: GLTFLoaderConstructor } = await import(
+          "three/examples/jsm/loaders/GLTFLoader.js"
+        );
+
         if (cancelled || !mountRef.current) return;
 
-        const host   = mountRef.current;
-        const W      = window.innerWidth;
-        const H      = window.innerHeight;
-        const viewH  = 7;
-        const viewW  = viewH * (W / Math.max(H, 1));
+        const host = mountRef.current;
+        const W = window.innerWidth;
+        const H = window.innerHeight;
+        const viewH = 7;
+        const viewW = viewH * (W / Math.max(H, 1));
 
         // Scene / camera / renderer
-        const scene    = new THREE.Scene();
-        const camera   = new THREE.OrthographicCamera(-viewW/2, viewW/2, viewH/2, -viewH/2, 0.1, 50);
-        camera.position.set(0,0,10);
-        camera.lookAt(0,0,0);
+        const scene = new THREE.Scene();
+        const camera = new THREE.OrthographicCamera(-viewW / 2, viewW / 2, viewH / 2, -viewH / 2, 0.1, 60);
+        camera.position.set(0, 0, 10);
+        camera.lookAt(0, 0, 0);
 
-        const renderer = new THREE.WebGLRenderer({ alpha:true, antialias:true });
-        renderer.setPixelRatio(Math.min(window.devicePixelRatio||1, 2));
+        const renderer = new THREE.WebGLRenderer({
+          alpha: true,
+          antialias: true,
+          powerPreference: "high-performance",
+        });
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
         renderer.setSize(W, H);
         renderer.setClearColor(0x000000, 0);
         renderer.domElement.className = "manta-three-canvas";
         host.replaceChildren(renderer.domElement);
 
         // Lighting
-        scene.add(new THREE.AmbientLight(0xffffff, 2.2));
-        const key = new THREE.DirectionalLight(0xffffff, 3.0);
+        scene.add(new THREE.AmbientLight(0xffffff, 2.4));
+        const key = new THREE.DirectionalLight(0xffffff, 3.2);
         key.position.set(2.5, 4, 5);
-        const rim = new THREE.DirectionalLight(0x91e9ff, 1.4);
+        const rim = new THREE.DirectionalLight(0x91e9ff, 1.6);
         rim.position.set(-3, -2, 4);
-        const fill = new THREE.DirectionalLight(0xF5A623, 0.6);
+        const fill = new THREE.DirectionalLight(0xf5a623, 0.7);
         fill.position.set(0, -3, 3);
         scene.add(key, rim, fill);
 
-        // Load manta
+        // Load manta. The animation clock starts AFTER this finishes, so a slow GLB
+        // download on Vercel cannot consume the whole reward animation.
         const loader = new GLTFLoader();
-        const gltf   = await loader.loadAsync(MODEL_URL);
+        const gltf = await loader.loadAsync(MODEL_URL);
         if (cancelled) return;
 
         const mantaRoot = new THREE.Group();
-        const model     = gltf.scene;
-        model.traverse(child => {
+        const bodyRig = new THREE.Group();
+        const model = gltf.scene;
+
+        model.traverse((child) => {
           if (!isThreeMesh(child)) return;
-          child.castShadow = child.receiveShadow = false;
+          child.frustumCulled = false;
+          child.castShadow = false;
+          child.receiveShadow = false;
         });
 
-        const box  = new THREE.Box3().setFromObject(model);
-        const sz   = new THREE.Vector3();
-        const ctr  = new THREE.Vector3();
-        box.getSize(sz); box.getCenter(ctr);
-        model.position.sub(ctr);
+        const box = new THREE.Box3().setFromObject(model);
+        const size = new THREE.Vector3();
+        const center = new THREE.Vector3();
+        box.getSize(size);
+        box.getCenter(center);
+        model.position.sub(center);
 
-        // ▶ 75% bigger than original (0.42 vs 0.24)
-        const maxDim = Math.max(sz.x, sz.y, sz.z, 0.01);
-        model.scale.setScalar(Math.min(viewW, viewH) * 0.42 / maxDim);
+        const maxDim = Math.max(size.x, size.y, size.z, 0.01);
+        model.scale.setScalar((Math.min(viewW, viewH) * 0.38) / maxDim);
         model.rotation.x = Math.PI / 2;
-        mantaRoot.add(model);
+
+        bodyRig.add(model);
+        mantaRoot.add(bodyRig);
         scene.add(mantaRoot);
 
         // ── Bubble particles ─────────────────────────────────────────────
         type BubbleData = {
-          mesh: THREE.Mesh;
+          mesh: import("three").Mesh;
           delay: number;
           riseSpeed: number;
           driftX: number;
@@ -165,6 +167,7 @@ export function MantaRayThreeSwim({ runId }: { runId: number }) {
           wobbleFreq: number;
           startY: number;
           startX: number;
+          opacityBase: number;
         };
 
         const bubbleGroup = new THREE.Group();
@@ -172,118 +175,178 @@ export function MantaRayThreeSwim({ runId }: { runId: number }) {
         const bubbles: BubbleData[] = [];
 
         for (let i = 0; i < NUM_BUBBLES; i++) {
-          const r   = rnd(0.02, 0.13);
-          const geo = new THREE.RingGeometry(r*0.65, r, 20);
+          const radius = rnd(0.02, 0.13);
+          const geo = new THREE.RingGeometry(radius * 0.65, radius, 20);
+          const opacityBase = rnd(0.28, 0.7);
           const mat = new THREE.MeshBasicMaterial({
-            color:       new THREE.Color(rnd(0.5,0.85), rnd(0.82,1.0), rnd(0.88,1.0)),
+            color: new THREE.Color(rnd(0.5, 0.85), rnd(0.82, 1.0), rnd(0.88, 1.0)),
             transparent: true,
-            opacity:     rnd(0.3, 0.72),
-            side:        THREE.DoubleSide,
+            opacity: opacityBase,
+            side: THREE.DoubleSide,
           });
           const mesh = new THREE.Mesh(geo, mat);
-          const startX = rnd(-viewW/2, viewW/2);
-          const startY = rnd(-viewH/2 - 2.5, -viewH/2 + 0.8);
+          const startX = rnd(-viewW / 2, viewW / 2);
+          const startY = rnd(-viewH / 2 - 2.5, -viewH / 2 + 0.8);
           mesh.position.set(startX, startY, rnd(-0.4, 0.4));
-          mesh.rotation.set(rnd(-0.4,0.4), rnd(-0.4,0.4), rnd(0, Math.PI*2));
+          mesh.rotation.set(rnd(-0.4, 0.4), rnd(-0.4, 0.4), rnd(0, Math.PI * 2));
           bubbleGroup.add(mesh);
           bubbles.push({
             mesh,
-            delay:      rnd(0, ANIMATION_MS * 0.00075),
-            riseSpeed:  rnd(0.25, 1.0),
-            driftX:     rnd(-0.1, 0.1),
-            wobbleAmp:  rnd(0.04, 0.24),
-            wobbleFreq: rnd(1.2, 4.5),
+            delay: rnd(0, 6.5),
+            riseSpeed: rnd(0.25, 0.9),
+            driftX: rnd(-0.08, 0.08),
+            wobbleAmp: rnd(0.04, 0.2),
+            wobbleFreq: rnd(1.2, 4.2),
             startY,
             startX,
+            opacityBase,
           });
         }
 
-        // ── Path ────────────────────────────────────────────────────────
-        const segs = buildPath(viewW, viewH);
-        const nSeg = segs.length;
-        const t0   = performance.now();
+        // ── Natural path ─────────────────────────────────────────────────
+        const curve = buildLivingSwimCurve(THREE, viewW, viewH);
+        const pos = new THREE.Vector3();
+        const leadPos = new THREE.Vector3();
+        const tangent = new THREE.Vector3();
+        const side = new THREE.Vector3();
+        const livePos = new THREE.Vector3();
+
+        curve.getPointAt(0, pos);
+        curve.getPointAt(0.02, leadPos);
+        tangent.copy(leadPos).sub(pos).normalize();
+
+        let smoothAngle = Math.atan2(tangent.y, tangent.x) + Math.PI / 2;
+        let smoothRoll = 0;
+        let smoothPitch = 0;
+        let smoothBodyYaw = 0;
+        let smoothBodyLift = 0;
+        let smoothScaleX = 1;
+        let smoothScaleY = 1;
+        let previousNow = performance.now();
+        const t0 = performance.now();
 
         function frame(now: number) {
           if (cancelled) return;
 
+          const delta = Math.min((now - previousNow) / 1000, 0.05);
+          previousNow = now;
+
           const elapsed = now - t0;
-          const rawT    = Math.min(elapsed / ANIMATION_MS, 1);
+          const rawT = Math.min(elapsed / ANIMATION_MS, 1);
+          const pathEnvelope = Math.sin(Math.PI * rawT);
+          const baseT = easeInOutSine(rawT);
+          const driftT = Math.sin(elapsed / 1600) * 0.007 * pathEnvelope;
+          const curveT = THREE.MathUtils.clamp(baseT + driftT, 0, 1);
+          const elapsedSec = elapsed / 1000;
 
-          // Segment selection
-          const si  = Math.min(Math.floor(rawT * nSeg), nSeg-1);
-          const st  = easeInOut(Math.min(rawT*nSeg - si, 1));
-          const seg = segs[si];
+          curve.getPointAt(curveT, pos);
+          curve.getPointAt(Math.min(curveT + 0.02, 1), leadPos);
+          tangent.copy(leadPos).sub(pos).normalize();
+          side.set(-tangent.y, tangent.x, 0).normalize();
 
-          const pt  = bezierPt(seg.start, seg.control, seg.end, st);
-          const dir = bezierDeriv(seg.start, seg.control, seg.end, st);
+          const swim = Math.sin(elapsedSec * 2.35);
+          const secondarySwim = Math.sin(elapsedSec * 4.6 + 0.75);
+          const glide = Math.sin(elapsedSec * 0.72 + 0.3);
+          const lateralDrift = (glide * 0.22 + Math.sin(elapsedSec * 1.55 + 0.8) * 0.07) * pathEnvelope;
+          const verticalBob = Math.sin(elapsedSec * 1.18) * 0.12 + Math.sin(elapsedSec * 2.55 + 0.5) * 0.035;
 
-          // Oscillations – pronounced wing flap + body glide
-          const wing  = Math.sin(rawT * Math.PI * 20);   // fast flap
-          const glide = Math.sin(rawT * Math.PI * 8);    // slow glide
-          const roll  = Math.cos(rawT * Math.PI * 5);    // banking roll
+          livePos.copy(pos).addScaledVector(side, lateralDrift);
+          livePos.y += verticalBob;
 
-          const angle = Math.atan2(dir.y, dir.x);
+          const targetAngle = Math.atan2(tangent.y, tangent.x) + Math.PI / 2;
+          const targetRoll = THREE.MathUtils.clamp(-tangent.y * 0.24 + glide * 0.07, -0.28, 0.28);
+          const targetPitch = swim * 0.06 + secondarySwim * 0.018;
+          const targetBodyYaw = glide * 0.1 + secondarySwim * 0.035;
+          const targetBodyLift = swim * 0.06;
+          const targetScaleX = 1 + swim * 0.024 + secondarySwim * 0.008;
+          const targetScaleY = 1 - swim * 0.014 + Math.cos(elapsedSec * 2.35 + 0.4) * 0.006;
 
-          mantaRoot.position.set(pt.x, pt.y + wing*0.12, 0);
-          mantaRoot.rotation.z = angle + Math.PI/2 + glide*0.14;
-          mantaRoot.rotation.x = wing * 0.22;
-          mantaRoot.rotation.y = roll * 0.32 + glide*0.16;
-          mantaRoot.scale.setScalar(1 + wing*0.05 + Math.cos(rawT*Math.PI*14)*0.02);
+          smoothAngle = lerpAngle(smoothAngle, targetAngle, 4.2, delta);
+          smoothRoll = damp(smoothRoll, targetRoll, 3.2, delta);
+          smoothPitch = damp(smoothPitch, targetPitch, 3.8, delta);
+          smoothBodyYaw = damp(smoothBodyYaw, targetBodyYaw, 4.5, delta);
+          smoothBodyLift = damp(smoothBodyLift, targetBodyLift, 4.4, delta);
+          smoothScaleX = damp(smoothScaleX, targetScaleX, 5.2, delta);
+          smoothScaleY = damp(smoothScaleY, targetScaleY, 5.2, delta);
+
+          mantaRoot.position.set(livePos.x, livePos.y, 0);
+          mantaRoot.rotation.z = smoothAngle;
+          mantaRoot.rotation.y = smoothRoll;
+          mantaRoot.rotation.x = smoothPitch;
+
+          bodyRig.rotation.y = smoothBodyYaw;
+          bodyRig.rotation.x = smoothBodyLift;
+          bodyRig.position.y = Math.sin(elapsedSec * 2.35 + 1.1) * 0.04;
+          bodyRig.scale.set(smoothScaleX, smoothScaleY, 1);
 
           // Bubble physics
-          const elSec = elapsed / 1000;
-          for (const b of bubbles) {
-            const age = elSec - b.delay;
-            if (age < 0) { b.mesh.visible = false; continue; }
-            b.mesh.visible = true;
+          for (const bubble of bubbles) {
+            const age = elapsedSec - bubble.delay;
+            if (age < 0) {
+              bubble.mesh.visible = false;
+              continue;
+            }
 
-            const wobX = Math.sin(age * b.wobbleFreq) * b.wobbleAmp;
-            b.mesh.position.x = b.startX + b.driftX*age*60*0.016 + wobX;
-            b.mesh.position.y = b.startY + age * b.riseSpeed;
-            b.mesh.rotation.z += 0.012;
+            bubble.mesh.visible = true;
+            const wobbleX = Math.sin(age * bubble.wobbleFreq) * bubble.wobbleAmp;
+            bubble.mesh.position.x = bubble.startX + bubble.driftX * age + wobbleX;
+            bubble.mesh.position.y = bubble.startY + age * bubble.riseSpeed;
+            bubble.mesh.rotation.z += 0.012;
 
-            // Fade out as bubble nears top
-            const pct = (b.mesh.position.y - b.startY) / (viewH + 2.5);
-            const mat = b.mesh.material as THREE.MeshBasicMaterial;
-            mat.opacity = Math.max(0, rnd(0.3,0.72) * (1 - Math.pow(pct, 1.5)));
+            const pct = (bubble.mesh.position.y - bubble.startY) / (viewH + 2.5);
+            const mat = bubble.mesh.material as import("three").MeshBasicMaterial;
+            mat.opacity = Math.max(0, bubble.opacityBase * (1 - Math.pow(Math.min(pct, 1), 1.5)));
           }
 
           renderer.render(scene, camera);
-          if (rawT < 1) frameId = window.requestAnimationFrame(frame);
+
+          if (rawT < 1) {
+            frameId = window.requestAnimationFrame(frame);
+          } else {
+            window.setTimeout(() => {
+              if (!cancelled) setActive(0);
+            }, 250);
+          }
         }
 
         frameId = window.requestAnimationFrame(frame);
 
         dispose = () => {
           window.cancelAnimationFrame(frameId);
-          scene.traverse(obj => {
+          scene.traverse((obj) => {
             if (!isThreeMesh(obj)) return;
             obj.geometry?.dispose?.();
             const mat = obj.material;
-            if (Array.isArray(mat)) mat.forEach(m=>m.dispose?.());
+            if (Array.isArray(mat)) mat.forEach((m) => m.dispose?.());
             else mat?.dispose?.();
           });
           renderer.dispose();
           host.replaceChildren();
         };
-      } catch { /* WebGL unavailable – silently skip */ }
+      } catch (error) {
+        console.error("Manta ray animation failed", error);
+        if (!cancelled) setActive(0);
+      }
     }
 
     void run();
-    return () => { cancelled=true; window.cancelAnimationFrame(frameId); dispose?.(); };
+
+    return () => {
+      cancelled = true;
+      window.cancelAnimationFrame(frameId);
+      dispose?.();
+    };
   }, [active]);
 
   if (!active) return null;
 
   return (
     <div className="manta-three-layer" aria-hidden="true" key={active}>
-      {/* Ambient glow orbs – 4 instead of 2 */}
       <span className="manta-three-glow glow-a" />
       <span className="manta-three-glow glow-b" />
       <span className="manta-three-glow glow-c" />
       <span className="manta-three-glow glow-d" />
 
-      {/* CSS bubble particles – 12 bubbles */}
       <span className="manta-three-bubble bubble-a" />
       <span className="manta-three-bubble bubble-b" />
       <span className="manta-three-bubble bubble-c" />
