@@ -32,17 +32,70 @@ enum HydrationLogSource {
   MANUAL
 }
 
+enum MealType {
+  BREAKFAST
+  LUNCH
+  DINNER
+  SNACK
+  OTHER
+}
+
+enum MealConfidence {
+  LOW
+  MEDIUM
+  HIGH
+}
+
+enum WeightUnit {
+  KG
+  LB
+}
+
+enum CreatineFrequency {
+  DAILY
+}
+
+enum CreatineLogStatus {
+  PENDING
+  TAKEN
+  SKIPPED
+  DELAYED
+}
+
+enum ReminderKind {
+  WATER
+  CREATINE
+}
+
+enum ReminderEventStatus {
+  SENT
+  CONFIRMED
+  DELAYED
+  SKIPPED
+}
+
+enum PendingHabitType {
+  WATER
+  CREATINE
+}
+
+enum PendingHabitStatus {
+  PENDING
+  COMPLETED_LATE
+  SKIPPED
+}
+
 model User {
-  id                String             @id @default(cuid())
-  name              String?
-  email             String?            @unique
-  emailVerified     DateTime?
-  image             String?
-  accounts          Account[]
-  sessions          Session[]
-  hydrationProfile  HydrationProfile?
-  createdAt         DateTime           @default(now())
-  updatedAt         DateTime           @updatedAt
+  id               String            @id @default(cuid())
+  name             String?
+  email            String?           @unique
+  emailVerified    DateTime?
+  image            String?
+  accounts         Account[]
+  sessions         Session[]
+  hydrationProfile HydrationProfile?
+  createdAt        DateTime          @default(now())
+  updatedAt        DateTime          @updatedAt
 }
 
 model Account {
@@ -87,6 +140,11 @@ model HydrationProfile {
   user                    User               @relation(fields: [userId], references: [id], onDelete: Cascade)
   name                    String?
   weightKg                Float
+  targetWeight            Float?
+  targetWeightKg          Float?
+  targetWeightUnit        WeightUnit         @default(KG)
+  targetStartWeightKg     Float?
+  targetWeightSetAt       DateTime?
   biologicalSex           BiologicalSex      @default(PREFER_NOT_TO_SAY)
   gender                  Gender             @default(PREFER_NOT_TO_SAY)
   activityLevel           ActivityLevel      @default(LOW)
@@ -104,6 +162,13 @@ model HydrationProfile {
   lastReminderSentAt      DateTime?
   logs                    HydrationLog[]
   pushSubscriptions       PushSubscription[]
+  mealLogs                MealLog[]
+  weightLogs              WeightLog[]
+  creatineConfig          CreatineConfig?
+  creatineLogs            CreatineLog[]
+  reminderEvents          ReminderEvent[]
+  pendingHabits           PendingHabit[]
+  dailyActivities         DailyActivity[]
   createdAt               DateTime           @default(now())
   updatedAt               DateTime           @updatedAt
 
@@ -143,4 +208,136 @@ model PushSubscription {
   updatedAt   DateTime         @updatedAt
 
   @@index([profileId, active])
+}
+
+model MealLog {
+  id                String           @id @default(cuid())
+  profileId         String
+  profile           HydrationProfile @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  mealName          String
+  mealType          MealType         @default(OTHER)
+  description       String           @db.Text
+  estimatedCalories Int
+  proteinGrams      Float
+  carbsGrams        Float
+  fatGrams          Float
+  confidence        MealConfidence   @default(MEDIUM)
+  assumptions       String[]         @default([])
+  recommendation    String?          @db.Text
+  userNotes         String?          @db.Text
+  loggedAt          DateTime          @default(now())
+  localDate         String
+  createdAt         DateTime          @default(now())
+  updatedAt         DateTime          @updatedAt
+
+  @@index([profileId, localDate])
+  @@index([profileId, loggedAt])
+}
+
+model WeightLog {
+  id        String           @id @default(cuid())
+  profileId String
+  profile   HydrationProfile @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  weight    Float
+  unit      WeightUnit       @default(KG)
+  weightKg  Float
+  note      String?          @db.Text
+  loggedAt  DateTime         @default(now())
+  localDate String
+  createdAt DateTime         @default(now())
+  updatedAt DateTime         @updatedAt
+
+  @@index([profileId, localDate])
+  @@index([profileId, loggedAt])
+}
+
+model CreatineConfig {
+  id                 String             @id @default(cuid())
+  profileId          String             @unique
+  profile            HydrationProfile   @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  enabled            Boolean            @default(false)
+  reminderTime       String             @default("09:00")
+  doseText           String?
+  frequency          CreatineFrequency  @default(DAILY)
+  notes              String?            @db.Text
+  lastReminderSentAt DateTime?
+  createdAt          DateTime           @default(now())
+  updatedAt          DateTime           @updatedAt
+
+  @@index([enabled])
+}
+
+model CreatineLog {
+  id        String            @id @default(cuid())
+  profileId String
+  profile   HydrationProfile  @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  status    CreatineLogStatus @default(TAKEN)
+  doseText  String?
+  note      String?           @db.Text
+  loggedAt  DateTime          @default(now())
+  localDate String
+  createdAt DateTime          @default(now())
+  updatedAt DateTime          @updatedAt
+
+  @@index([profileId, localDate])
+  @@index([profileId, loggedAt])
+}
+
+model ReminderEvent {
+  id          String              @id @default(cuid())
+  profileId   String
+  profile     HydrationProfile    @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  kind        ReminderKind
+  status      ReminderEventStatus @default(SENT)
+  scheduledAt DateTime
+  sentAt      DateTime?
+  dueAt       DateTime?
+  completedAt DateTime?
+  localDate   String
+  metadata    Json?
+  createdAt   DateTime            @default(now())
+  updatedAt   DateTime            @updatedAt
+  pendingHabit PendingHabit?
+
+  @@index([profileId, kind, localDate])
+  @@index([profileId, scheduledAt])
+}
+
+model PendingHabit {
+  id                 String             @id @default(cuid())
+  profileId          String
+  profile            HydrationProfile   @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  reminderEventId     String?            @unique
+  reminderEvent       ReminderEvent?     @relation(fields: [reminderEventId], references: [id], onDelete: SetNull)
+  type               PendingHabitType
+  status             PendingHabitStatus @default(PENDING)
+  originalReminderAt DateTime
+  dueAt              DateTime
+  completedAt        DateTime?
+  localDate          String
+  note               String?            @db.Text
+  lastNudgedAt       DateTime?
+  nudgeCount         Int                @default(0)
+  createdAt          DateTime           @default(now())
+  updatedAt          DateTime           @updatedAt
+
+  @@index([profileId, status, dueAt])
+  @@index([profileId, localDate])
+}
+
+model DailyActivity {
+  id                  String           @id @default(cuid())
+  profileId           String
+  profile             HydrationProfile @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  localDate           String
+  hasWater            Boolean          @default(false)
+  hasMeal             Boolean          @default(false)
+  hasWeight           Boolean          @default(false)
+  hasCreatine         Boolean          @default(false)
+  healthyActionsCount Int              @default(0)
+  createdAt           DateTime         @default(now())
+  updatedAt           DateTime         @updatedAt
+
+  @@unique([profileId, localDate])
+  @@index([profileId, localDate])
 }

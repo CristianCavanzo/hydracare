@@ -5,6 +5,8 @@ import { AuthCard } from "./AuthCard";
 import { DashboardView } from "./DashboardView";
 import { OnboardingCard } from "./OnboardingCard";
 import { useHydraCare } from "@/hooks/useHydraCare";
+import { AppSkeleton } from "./ui/AppSkeleton";
+import { ToastStack } from "./ui/ToastStack";
 
 export function HydraCareApp() {
   const { data: session, status } = useSession();
@@ -16,19 +18,33 @@ export function HydraCareApp() {
     submitting,
     error,
     success,
+    offlineMode,
+    offlineQueueCount,
+    mantaRayRunId,
     onboard,
     quickAdd,
     undoLast,
+    deleteWaterLog,
+    addMeal,
+    addWeight,
+    deleteMeal,
+    deleteWeight,
+    deleteCreatine,
+    updateWeightTarget,
+    updateCreatineConfig,
+    addCreatineLog,
+    resolvePendingHabit,
     enableNotifications,
     testNotification,
     resetProfile,
+    syncPendingQueue,
   } = useHydraCare(authenticated);
 
   return (
     <main className="app-gradient">
       <div className="app-frame">
         {authLoading ? (
-          <div className="loading-shell panel">Validando sesión...</div>
+          <AppSkeleton title="Validando sesión" />
         ) : !authenticated ? (
           <AuthCard onLogin={() => signIn("google", { callbackUrl: "/" })} />
         ) : (
@@ -46,17 +62,30 @@ export function HydraCareApp() {
               </button>
             </div>
 
-            {error ? <div className="flash flash-error panel">{error}</div> : null}
-            {success ? <div className="flash flash-success panel">{success}</div> : null}
+            <ToastStack error={error} success={success} />
 
             {loading ? (
-              <div className="loading-shell panel">Cargando HydraCare...</div>
+              <AppSkeleton title="Cargando HydraCare" />
             ) : dashboard ? (
               <DashboardView
                 data={dashboard}
                 busy={submitting}
+                offlineMode={offlineMode}
+                offlineQueueCount={offlineQueueCount}
+                waterAnimationKey={mantaRayRunId}
                 onQuickAdd={quickAdd}
                 onUndo={undoLast}
+                onDeleteWaterLog={deleteWaterLog}
+                onAddMeal={addMeal}
+                onAddWeight={addWeight}
+                onDeleteMeal={deleteMeal}
+                onDeleteWeight={deleteWeight}
+                onDeleteCreatine={deleteCreatine}
+                onSaveWeightTarget={updateWeightTarget}
+                onSaveCreatineConfig={updateCreatineConfig}
+                onSaveCreatineLog={addCreatineLog}
+                onResolvePendingHabit={resolvePendingHabit}
+                onSyncOffline={syncPendingQueue}
                 onEnableNotifications={enableNotifications}
                 onSendTest={testNotification}
                 onResetProfile={resetProfile}

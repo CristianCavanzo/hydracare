@@ -72,3 +72,13 @@ Authorization: Bearer TU_CRON_SECRET
 - Las rutas de API verifican sesión antes de leer o escribir datos.
 - Las suscripciones push se guardan por perfil autenticado.
 - El dispatch de recordatorios evita consultar logs perfil por perfil y agrupa registros por fecha local.
+
+## Animación 3D de mantarraya
+
+Esta versión usa Three.js y el modelo GLB en:
+
+```txt
+public/models/manta-ray.glb
+```
+
+La animación aparece durante aproximadamente 4 segundos al registrar agua, comida, peso, creatina tomada o completar un pendiente. El recorrido se calcula aleatoriamente desde un borde de la pantalla hacia el borde opuesto, con movimiento de nado.
