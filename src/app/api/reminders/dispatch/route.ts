@@ -2,12 +2,15 @@ import { NextRequest } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { fail, ok } from "@/lib/apiResponse";
 import { getLocalDate, getZonedParts, timeToMinutes } from "@/lib/time";
-import { buildReminderMessage, shouldSendReminder } from "@/lib/reminders";
+import { buildCreatineReminderMessage, buildPendingNudgeMessage, buildReminderMessage, isLastReminderOfDay, shouldSendReminder } from "@/lib/reminders";
 import { sendPush } from "@/lib/webPush";
 
 const PENDING_DELAY_MINUTES = 7;
 const PENDING_NUDGE_MINUTES = 35;
 const MAX_PENDING_NUDGES = 2;
+const QUIET_WINDOW_START = "22:00";
+const QUIET_WINDOW_END = "05:00";
+const QUIET_TIMEZONE = process.env.CRON_QUIET_TIMEZONE || "America/Bogota";
 
 function isAuthorized(request: NextRequest) {
   const secret = process.env.CRON_SECRET;
@@ -17,6 +20,11 @@ function isAuthorized(request: NextRequest) {
 
 function addMinutes(date: Date, minutes: number) {
   return new Date(date.getTime() + minutes * 60_000);
+}
+
+function isQuietWindow(now: Date) {
+  const currentMinute = getZonedParts(now, QUIET_TIMEZONE).minuteOfDay;
+  return currentMinute >= timeToMinutes(QUIET_WINDOW_START) || currentMinute < timeToMinutes(QUIET_WINDOW_END);
 }
 
 function isCreatineReminderDue(config: { enabled: boolean; reminderTime: string; lastReminderSentAt: Date | null; profile: { timezone: string } }, now: Date) {
@@ -106,6 +114,18 @@ export async function POST(request: NextRequest) {
     if (!isAuthorized(request)) return fail("No autorizado.", 401);
     const now = new Date();
 
+    if (isQuietWindow(now)) {
+      return ok({
+        quietWindow: true,
+        timezone: QUIET_TIMEZONE,
+        window: `${QUIET_WINDOW_START}-${QUIET_WINDOW_END}`,
+        checkedProfiles: 0,
+        notificationsAttempted: 0,
+        notificationsSent: 0,
+        notificationsFailed: 0,
+      });
+    }
+
     const profiles = await prisma.hydrationProfile.findMany({
       where: { remindersEnabled: true, pushSubscriptions: { some: { active: true } } },
       include: { pushSubscriptions: { where: { active: true } } },
@@ -150,7 +170,11 @@ export async function POST(request: NextRequest) {
       } else {
         result.eligibleProfiles += 1;
         const reminderDecision = decision as typeof decision & { remainingMl: number; consumedTodayMl: number };
-        const message = buildReminderMessage(profile.name, reminderDecision.remainingMl, reminderDecision.consumedTodayMl, profile.activeDailyGoalMl);
+        const message = buildReminderMessage(profile.name, reminderDecision.remainingMl, reminderDecision.consumedTodayMl, profile.activeDailyGoalMl, {
+          isLastReminder: isLastReminderOfDay(now, profile.timezone, profile.reminderEndTime, profile.reminderIntervalMinutes),
+          now,
+          timezone: profile.timezone,
+        });
         const sendStats = await sendToProfileSubscriptions(
           profile,
           { title: message.title, body: message.body, url: process.env.NEXT_PUBLIC_APP_URL ?? "/", tag: `hydracare-water-${profile.id}` },
@@ -178,12 +202,12 @@ export async function POST(request: NextRequest) {
       if (alreadyLogged?.status === "TAKEN") continue;
 
       result.creatineEligibleProfiles += 1;
-      const doseCopy = config.doseText ? ` (${config.doseText})` : "";
+      const message = buildCreatineReminderMessage(config.profile.name, config.doseText);
       const sendStats = await sendToProfileSubscriptions(
         config.profile,
         {
-          title: "Recordatorio de creatina",
-          body: `Marca tu creatina${doseCopy} si corresponde según tu propia configuración.`,
+          title: message.title,
+          body: message.body,
           url: process.env.NEXT_PUBLIC_APP_URL ?? "/",
           tag: `hydracare-creatine-${config.profileId}`,
         },
@@ -211,11 +235,10 @@ export async function POST(request: NextRequest) {
     });
 
     for (const pending of pendingForNudge) {
-      const title = pending.type === "WATER" ? "Agua pendiente" : "Creatina pendiente";
-      const body = pending.type === "WATER" ? "Tienes un recordatorio de agua sin confirmar. Márcalo cuando lo completes u omítelo." : "Tienes una creatina pendiente. Márcala como tomada u omitida.";
+      const message = buildPendingNudgeMessage(pending.profile.name, pending.type);
       const sendStats = await sendToProfileSubscriptions(
         pending.profile,
-        { title, body, url: process.env.NEXT_PUBLIC_APP_URL ?? "/", tag: `hydracare-pending-${pending.id}` },
+        { title: message.title, body: message.body, url: process.env.NEXT_PUBLIC_APP_URL ?? "/", tag: `hydracare-pending-${pending.id}` },
         now,
       );
       result.pendingNudges += 1;

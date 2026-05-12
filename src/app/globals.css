@@ -264,6 +264,86 @@ textarea:focus {
   background: rgba(255,255,255,0.82);
 }
 .pending-row .mini-actions { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.habit-coach-card {
+  display: grid;
+  gap: 14px;
+}
+.habit-coach-focus {
+  display: grid;
+  gap: 6px;
+  padding: 14px;
+  border-radius: 14px;
+  background: linear-gradient(135deg, rgba(124, 156, 255, 0.14), rgba(45, 212, 191, 0.10));
+  border: 1px solid rgba(255,255,255,0.08);
+}
+.habit-coach-focus span {
+  color: var(--text-soft);
+  font-size: 11px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: .08em;
+}
+.habit-coach-focus strong {
+  font-size: 15px;
+  line-height: 1.35;
+}
+.habit-coach-steps {
+  display: grid;
+  gap: 9px;
+}
+.habit-step {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 12px minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: center;
+  padding: 11px 12px;
+  border-radius: 12px;
+  border: 1px solid rgba(255,255,255,0.08);
+  background: rgba(255,255,255,0.04);
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.habit-step:disabled {
+  cursor: not-allowed;
+  opacity: .68;
+}
+.habit-step-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 999px;
+  background: #94a3b8;
+  box-shadow: 0 0 0 4px rgba(148, 163, 184, 0.12);
+}
+.habit-step span:not(.habit-step-dot) {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+.habit-step strong {
+  font-size: 14px;
+}
+.habit-step small {
+  color: var(--text-soft);
+  font-size: 12px;
+  line-height: 1.3;
+}
+.habit-step em {
+  justify-self: end;
+  color: #c7d2fe;
+  font-size: 12px;
+  font-style: normal;
+  font-weight: 800;
+}
+.habit-step.done .habit-step-dot {
+  background: #34d399;
+  box-shadow: 0 0 0 4px rgba(52, 211, 153, 0.14);
+}
+.habit-step.active .habit-step-dot {
+  background: #fbbf24;
+  box-shadow: 0 0 0 4px rgba(251, 191, 36, 0.14);
+}
 .compact { padding: 9px 12px !important; border-radius: 12px !important; font-size: 12px; }
 .ai-box {
   border-radius: 20px;
@@ -2921,7 +3001,7 @@ button {
   }
 }
 
-/* V7: Three.js manta ray – bigger, longer, looping path, 28 particle bubbles + 12 CSS bubbles. */
+/* Three.js manta reward: small school, varied movement paths and bubble field. */
 .manta-three-layer {
   position: fixed;
   inset: 0;
@@ -2932,7 +3012,7 @@ button {
     radial-gradient(circle at 12% 18%, rgba(10,  31,  61,  0.55), transparent 38%),
     radial-gradient(circle at 82% 72%, rgba(44,  224, 255, 0.07), transparent 36%),
     radial-gradient(circle at 55% 40%, rgba(91,  120, 255, 0.05), transparent 42%);
-  animation: manta-three-layer-fade 13.9s ease-in-out forwards;
+  animation: manta-three-layer-fade 19s ease-in-out forwards;
 }
 
 .manta-three-host,
@@ -2945,12 +3025,42 @@ button {
 }
 
 /* ── Glow orbs (4 total) ─────────────────────────────────────── */
+.manta-three-message {
+  position: absolute;
+  left: clamp(18px, 8vw, 120px);
+  top: clamp(72px, 14vh, 150px);
+  z-index: 2;
+  width: min(430px, calc(100vw - 36px));
+  display: grid;
+  gap: 8px;
+  padding: 16px 18px;
+  border-radius: 18px;
+  background: rgba(5, 17, 35, 0.72);
+  border: 1px solid rgba(163, 230, 255, 0.22);
+  box-shadow: 0 24px 70px rgba(0, 0, 0, 0.28), inset 0 1px 0 rgba(255,255,255,0.08);
+  backdrop-filter: blur(14px);
+  animation: manta-message-float 7.5s ease-in-out forwards;
+}
+.manta-three-message span {
+  color: #9ee7ff;
+  font-size: 11px;
+  font-weight: 900;
+  letter-spacing: .12em;
+  text-transform: uppercase;
+}
+.manta-three-message strong {
+  color: #f8fbff;
+  font-size: clamp(16px, 2.4vw, 22px);
+  line-height: 1.28;
+  font-weight: 850;
+}
+
 .manta-three-glow {
   position: absolute;
   border-radius: 999px;
   filter: blur(22px);
   opacity: 0;
-  animation: manta-three-glow-drift 13.5s ease-in-out forwards;
+  animation: manta-three-glow-drift 18.5s ease-in-out forwards;
 }
 
 .manta-three-glow.glow-a {
@@ -3044,6 +3154,13 @@ button {
   0%   { transform: scale(0.6); opacity: 0; }
   25%  { opacity: 0.14; }
   100% { transform: translate3d(10vw, -15vh, 0) scale(1.4); opacity: 0; }
+}
+
+@keyframes manta-message-float {
+  0%   { transform: translate3d(0, 18px, 0) scale(0.96); opacity: 0; }
+  12%  { transform: translate3d(0, 0, 0) scale(1); opacity: 1; }
+  72%  { transform: translate3d(0, -8px, 0) scale(1); opacity: 1; }
+  100% { transform: translate3d(0, -16px, 0) scale(0.98); opacity: 0; }
 }
 
 /* Bubble rises straight up with slight wobble */

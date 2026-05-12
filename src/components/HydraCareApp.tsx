@@ -21,6 +21,7 @@ export function HydraCareApp() {
     offlineMode,
     offlineQueueCount,
     mantaRayRunId,
+    mantaRayMessage,
     onboard,
     quickAdd,
     undoLast,
@@ -73,6 +74,7 @@ export function HydraCareApp() {
                 offlineMode={offlineMode}
                 offlineQueueCount={offlineQueueCount}
                 waterAnimationKey={mantaRayRunId}
+                waterAnimationMessage={mantaRayMessage}
                 onQuickAdd={quickAdd}
                 onUndo={undoLast}
                 onDeleteWaterLog={deleteWaterLog}

@@ -51,6 +51,74 @@ function urlBase64ToUint8Array(base64String: string) {
   return outputArray;
 }
 
+const mantaFirstActionMessages = [
+  "Que bonito empezar el dia cuidandote. Un paso pequeno tambien cambia el ritmo.",
+  "Primer gesto del dia registrado. Estoy contigo: suave, constante y sin presion.",
+  "Asi se abre un buen dia: con una accion pequena para ti.",
+];
+
+const mantaEveningMessages = [
+  "Cerramos con calma. Lo que hiciste hoy cuenta, incluso si no fue perfecto.",
+  "Gracias por volver a cuidarte hoy. Descansa sabiendo que sumaste algo bueno.",
+  "Ultimo tramo del dia: respira, registra lo que falta y baja el ritmo.",
+];
+
+function randomMantaMessage(messages: string[]) {
+  return messages[Math.floor(Math.random() * messages.length)];
+}
+
+function getLocalNowParts(timezone: string) {
+  const formatter = new Intl.DateTimeFormat("en-CA", {
+    timeZone: timezone,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  });
+  const parts = formatter.formatToParts(new Date());
+  const get = (type: string) => parts.find((part) => part.type === type)?.value ?? "00";
+  const hour = Number(get("hour"));
+  const minute = Number(get("minute"));
+
+  return {
+    hour,
+    minute,
+    minuteOfDay: hour * 60 + minute,
+    localDate: `${get("year")}-${get("month")}-${get("day")}`,
+  };
+}
+
+function timeToMinutes(value: string) {
+  const [hour, minute] = value.split(":").map(Number);
+  return hour * 60 + minute;
+}
+
+function countLoggedHabitsToday(dashboard: DashboardResponse) {
+  const { localDate } = getLocalNowParts(dashboard.profile.timezone);
+  const creatineStatus = dashboard.health.creatine.todayLog?.status;
+  const hasWater = dashboard.summary.consumedTodayMl > 0 || dashboard.todayLogs.length > 0;
+  const hasMeal = dashboard.health.mealsToday.length > 0;
+  const hasCreatine = creatineStatus === "TAKEN" || creatineStatus === "DELAYED";
+  const hasWeight = dashboard.health.weight.latest?.localDate === localDate;
+
+  return Number(hasWater) + Number(hasMeal) + Number(hasCreatine) + Number(hasWeight);
+}
+
+function buildMantaRayMessage(dashboard: DashboardResponse | null) {
+  if (!dashboard) return null;
+
+  const now = getLocalNowParts(dashboard.profile.timezone);
+  const endMinute = timeToMinutes(dashboard.profile.reminderEndTime);
+  const isFirstActionOfDay = countLoggedHabitsToday(dashboard) === 0;
+  const isLateDay = now.minuteOfDay >= Math.max(17 * 60, endMinute - 120);
+
+  if (isFirstActionOfDay) return randomMantaMessage(mantaFirstActionMessages);
+  if (isLateDay) return randomMantaMessage(mantaEveningMessages);
+  return null;
+}
+
 export function useHydraCare(enabled = true) {
   const [dashboard, setDashboard] = useState<DashboardResponse | null>(null);
   const [loading, setLoading] = useState(true);
@@ -60,9 +128,11 @@ export function useHydraCare(enabled = true) {
   const [offlineQueueCount, setOfflineQueueCount] = useState(0);
   const [offlineMode, setOfflineMode] = useState(false);
   const [mantaRayRunId, setMantaRayRunId] = useState(0);
+  const [mantaRayMessage, setMantaRayMessage] = useState<string | null>(null);
   const dashboardRef = useRef<DashboardResponse | null>(null);
 
-  const triggerMantaRay = useCallback(() => {
+  const triggerMantaRay = useCallback((message?: string | null) => {
+    setMantaRayMessage(message ?? null);
     setMantaRayRunId((current) => current + 1);
   }, []);
 
@@ -182,6 +252,7 @@ export function useHydraCare(enabled = true) {
   }, [refresh]);
 
   const quickAdd = useCallback(async (amountMl: number) => {
+    const mantaMessage = buildMantaRayMessage(dashboard);
     const consumedBefore = dashboard?.summary.consumedTodayMl ?? 0;
     const goal = dashboard?.summary.goalMl ?? Number.MAX_SAFE_INTEGER;
     const crossedGoal = consumedBefore < goal && consumedBefore + amountMl >= goal;
@@ -194,7 +265,7 @@ export function useHydraCare(enabled = true) {
     );
 
     if (saved) {
-      triggerMantaRay();
+      triggerMantaRay(mantaMessage);
       if (crossedGoal) rewardGoalReached();
     }
   }, [dashboard, queueOrRun, triggerMantaRay]);
@@ -220,17 +291,19 @@ export function useHydraCare(enabled = true) {
   }, [dashboard?.todayLogs, deleteWaterLog]);
 
   const addMeal = useCallback(async (payload: MealPayload) => {
+    const mantaMessage = buildMantaRayMessage(dashboard);
     const saved = await queueOrRun("meal:add", payload, () => saveMealLog(payload), "Comida guardada.");
     if (saved) {
-      triggerMantaRay();
+      triggerMantaRay(mantaMessage);
       rewardHealthyAction();
     }
-  }, [queueOrRun, triggerMantaRay]);
+  }, [dashboard, queueOrRun, triggerMantaRay]);
 
   const addWeight = useCallback(async (payload: WeightPayload) => {
+    const mantaMessage = buildMantaRayMessage(dashboard);
     const saved = await queueOrRun("weight:add", payload, () => saveWeightLog(payload), "Peso guardado.");
-    if (saved) triggerMantaRay();
-  }, [queueOrRun, triggerMantaRay]);
+    if (saved) triggerMantaRay(mantaMessage);
+  }, [dashboard, queueOrRun, triggerMantaRay]);
 
   const deleteMeal = useCallback(async (mealId: string) => {
     setSubmitting(true);
@@ -302,6 +375,7 @@ export function useHydraCare(enabled = true) {
   }, [queueOrRun]);
 
   const addCreatineLog = useCallback(async (payload: CreatineLogPayload) => {
+    const mantaMessage = buildMantaRayMessage(dashboard);
     const saved = await queueOrRun(
       "creatine-log:add",
       payload,
@@ -309,11 +383,12 @@ export function useHydraCare(enabled = true) {
       payload.status === "TAKEN" ? "Creatina marcada como tomada." : "Creatina actualizada.",
     );
 
-    if (saved) triggerMantaRay();
+    if (saved) triggerMantaRay(mantaMessage);
     if (saved && payload.status === "TAKEN") rewardHealthyAction();
-  }, [queueOrRun, triggerMantaRay]);
+  }, [dashboard, queueOrRun, triggerMantaRay]);
 
   const resolvePendingHabit = useCallback(async (payload: PendingHabitUpdatePayload) => {
+    const mantaMessage = buildMantaRayMessage(dashboard);
     const saved = await queueOrRun(
       "pending:update",
       payload,
@@ -322,10 +397,10 @@ export function useHydraCare(enabled = true) {
     );
 
     if (saved && payload.status === "COMPLETED_LATE") {
-      triggerMantaRay();
+      triggerMantaRay(mantaMessage);
       rewardHealthyAction();
     }
-  }, [queueOrRun, triggerMantaRay]);
+  }, [dashboard, queueOrRun, triggerMantaRay]);
 
   const enableNotifications = useCallback(async () => {
     if (!dashboard) return;
@@ -385,7 +460,10 @@ export function useHydraCare(enabled = true) {
     setError(null);
   }, [persistAndSetDashboard]);
 
-  const state = useMemo(() => ({ dashboard, loading, submitting, error, success, offlineMode, offlineQueueCount, mantaRayRunId }), [dashboard, loading, submitting, error, success, offlineMode, offlineQueueCount, mantaRayRunId]);
+  const state = useMemo(
+    () => ({ dashboard, loading, submitting, error, success, offlineMode, offlineQueueCount, mantaRayRunId, mantaRayMessage }),
+    [dashboard, loading, submitting, error, success, offlineMode, offlineQueueCount, mantaRayRunId, mantaRayMessage],
+  );
 
   return {
     ...state,

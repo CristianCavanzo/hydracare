@@ -20,6 +20,7 @@ import { PendingHabitsCard } from "./health/PendingHabitsCard";
 import { StreakCard } from "./health/StreakCard";
 import { WeeklyReportCard } from "./health/WeeklyReportCard";
 import { WeightTrackerCard } from "./health/WeightTrackerCard";
+import { HabitCoachCard } from "./health/HabitCoachCard";
 import { GoalRingChart } from "./charts/GoalRingChart";
 import { WeeklyTrendChart } from "./charts/WeeklyTrendChart";
 import { HabitActivityChart } from "./charts/HabitActivityChart";
@@ -31,6 +32,7 @@ type Props = {
   offlineMode?: boolean;
   offlineQueueCount?: number;
   waterAnimationKey?: number;
+  waterAnimationMessage?: string | null;
   onQuickAdd: (amount: number) => void;
   onUndo: () => void;
   onDeleteWaterLog: (logId?: string) => void;
@@ -148,6 +150,7 @@ export function DashboardView({
   offlineMode,
   offlineQueueCount = 0,
   waterAnimationKey = 0,
+  waterAnimationMessage = null,
   onQuickAdd,
   onUndo,
   onDeleteWaterLog,
@@ -260,6 +263,8 @@ export function DashboardView({
               />
             </section>
 
+            <HabitCoachCard data={data} disabled={busy} onSelectTab={setActiveTab} />
+
             <section className="panel analytics-chart-card">
               <div className="section-heading">
                 <div>
@@ -308,6 +313,7 @@ export function DashboardView({
 
         {activeTab === "meals" ? (
           <div className="dashboard-grid single-flow">
+            <HabitCoachCard data={data} disabled={busy} onSelectTab={setActiveTab} />
             <MealTrackerCard
               timezone={data.profile.timezone}
               mealsToday={data.health.mealsToday}
@@ -331,6 +337,7 @@ export function DashboardView({
 
         {activeTab === "creatine" ? (
           <div className="dashboard-grid single-flow">
+            <HabitCoachCard data={data} disabled={busy} onSelectTab={setActiveTab} />
             <CreatineCard
               data={data.health.creatine}
               disabled={busy}
@@ -396,7 +403,7 @@ export function DashboardView({
         </>
       )}
 
-      <MantaRayThreeSwim runId={waterAnimationKey} />
+      <MantaRayThreeSwim runId={waterAnimationKey} message={waterAnimationMessage} />
 
       <BottomNav activeTab={activeTab} onTabChange={setActiveTab} />
     </section>

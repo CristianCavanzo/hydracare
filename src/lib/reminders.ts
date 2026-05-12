@@ -61,63 +61,86 @@ export function shouldSendReminder(
 
 const DEFAULT_NICKNAME = 'piojosa';
 
-const riskAnalystHydrationMessages = [
-    '{nickname}, riesgo detectado: baja hidratación. Mitigación inmediata: tomar agua.',
-    'Alerta de riesgo operativo: tu vasito sigue pendiente.',
-    '{nickname}, análisis rápido: si tomas agua ahora, reduces el riesgo de andar modo pasa.',
-    'Riesgo alto de deshidratación. Acción correctiva: unos traguitos de agua.',
-    'Control preventivo activado: toma agua antes de que el cuerpo escale el caso.',
-    '{nickname}, hallazgo crítico: no has hidratado suficiente. Plan de acción: agua.',
-    'Matriz de riesgo actualizada: probabilidad alta de sed, impacto evitable.',
-    'Caso en monitoreo: tu hidratación. Recomendación: tomar agua ya.',
-    'Debida diligencia corporal: toma agua, {nickname}.',
-    'Riesgo residual aceptable solo después de tomar agua.',
-    'Tu cuerpo abrió un ticket de riesgo: necesita agua.',
-    'Plan de mitigación aprobado: vasito de agua ahora.',
-    '{nickname}, no dejemos que este riesgo se materialice. Toma agua.',
-    'Análisis concluido: tomar agua es la mejor decisión del día.',
-    'Reporte de control interno: falta agüita.',
-    'Indicador en amarillo: hidratación bajando. Acción: tomar agua.',
-    'Riesgo reputacional para tus riñoncitos si ignoras este mensaje.',
-    'Evaluación de riesgo: sed silenciosa. Tratamiento: agua inmediata.',
-    'Comité de riesgos decidió que debes tomar agua.',
-    '{nickname}, este control no se posterga: toma agua.',
-];
+type ReminderMoment = 'morning' | 'midday' | 'afternoon' | 'evening';
+
+const hydrationMessagesByMoment: Record<ReminderMoment, string[]> = {
+    morning: [
+        'Buenos dias, {nickname}. Un vaso de agua ahora deja el dia mejor encaminado.',
+        '{nickname}, empieza suave: agua primero y luego seguimos con todo.',
+        'Primer checkpoint del dia: unos traguitos de agua y una mini victoria.',
+        'Tu cuerpo acaba de abrir el dia. Dale agua antes del ruido.',
+    ],
+    midday: [
+        'Vas bien, {nickname}. Pausa corta, agua, y sigues con mas energia.',
+        'Mitad del dia: un vaso ahora ayuda a que la tarde no pese tanto.',
+        'Toma agua y cuenta esto como una decision pequena que suma.',
+        '{nickname}, no tiene que ser perfecto. Unos traguitos ya ayudan.',
+    ],
+    afternoon: [
+        'La tarde pide refuerzo: toma agua y vuelve con calma.',
+        '{nickname}, este es tu empujoncito amable para hidratarte.',
+        'Un vaso ahora evita llegar al final del dia corriendo detras de la meta.',
+        'A veces cuesta sostener el habito. Hazlo pequeno: agua ahora.',
+    ],
+    evening: [
+        'Cerrando el dia, {nickname}: agua tranquila y sin excederte.',
+        'Ultimo tramo. Un vaso pequeno tambien cuenta.',
+        'Gracias por seguir cuidandote hoy. Toma agua y baja el ritmo.',
+        'Tu constancia no necesita ruido: un poco de agua y seguimos.',
+    ],
+};
 
 const hydrationMessages = [
-    '{nickname}, toma agüita. Tu cuerpo te lo va a agradecer.',
-    'Ojos de moquitos, ¿ya tomaste agua?',
-    '{nickname}, tu agua te está esperando.',
+    '{nickname}, toma aguita. Tu cuerpo te lo va a agradecer.',
+    '{nickname}, tu agua te esta esperando.',
     'Vamos {nickname}, unos traguitos de agua y seguimos.',
-    'Recordatorio noble: hidrátate un poquito.',
+    'Recordatorio noble: hidratate un poquito.',
     '{nickname}, no ignores tu vasito de agua.',
-    'Pausa rápida: agua primero, caos después.',
+    'Pausa rapida: agua primero, caos despues.',
     'Tu yo del futuro te pide agua en este momento.',
     'No es mucho: solo unos traguitos y seguimos.',
-    '{nickname}, modo plantita activado: toca agua.',
-    'Ojitos bonitos, hidrátate un poquito.',
     '{nickname}, este es tu aviso elegante para tomar agua.',
-    'Tu cuerpo pidió soporte técnico: necesita agua.',
-    'Agua ahora, riñoncitos felices después.',
+    'Tu cuerpo pidio soporte tecnico: necesita agua.',
+    'Agua ahora, rinoncitos felices despues.',
     '{nickname}, no negocies con la sed. Toma agua.',
-    'Mini misión: tomar agua. Tiempo estimado: 20 segundos.',
-    'Vamos bien, pero falta agüita.',
-    'Este mensaje viene con cariño y obligación: toma agua.',
-    '{nickname}, tu salud también se construye con cosas pequeñas.',
-    'Toma agua antes de que tu cuerpo te mande queja formal.',
-    '{nickname}, un vasito más cerca de cumplir tu meta.',
+    'Mini mision: tomar agua. Tiempo estimado: 20 segundos.',
+    'Vamos bien, pero falta aguita.',
+    'Este mensaje viene con carino y firmeza: toma agua.',
+    '{nickname}, tu salud tambien se construye con cosas pequenas.',
+    '{nickname}, un vasito mas cerca de cumplir tu meta.',
     'Tu agua no se va a tomar sola.',
     'Alerta suave: toca hidratarse.',
-    'Pausa de reina: toma agua y vuelve con más energía.',
-    ...riskAnalystHydrationMessages,
+    'Pausa de reina: toma agua y vuelve con mas energia.',
 ];
 
 const finalDayMessages = [
-    'Estoy muy orgulloso de ti. Hoy diste lo mejor que pudiste, y espero que hayas logrado todo lo que te propusiste. Descansa, mañana seguimos.',
-    'Terminamos el día. Estoy orgulloso de ti por intentarlo, por avanzar y por cuidar de ti. Ojalá hayas cumplido tus metas de hoy.',
-    'Último recordatorio del día: gracias por cuidarte. Estoy muy orgulloso de ti. Descansa tranquila, mañana será otro día para seguir mejorando.',
-    'Hoy hiciste lo que pudiste con el día que tuviste, y eso también cuenta. Estoy orgulloso de ti. Toma tu última agüita y descansa.',
-    'Cerramos el día con calma. Espero que hayas logrado lo que te propusiste. Estoy muy orgulloso de ti por seguir cuidándote.',
+    'Estoy muy orgulloso de ti. Hoy diste lo mejor que pudiste. Descansa, manana seguimos.',
+    'Terminamos el dia. Gracias por intentarlo, avanzar y cuidar de ti.',
+    'Ultimo recordatorio del dia: toma tu agua con calma y descansa tranquila.',
+    'Hoy hiciste lo que pudiste con el dia que tuviste, y eso tambien cuenta.',
+    'Cerramos el dia sin presion. Estoy orgulloso de ti por seguir cuidandote.',
+];
+
+const creatineMessages = [
+    '{nickname}, si hoy corresponde, marca tu creatina. Facil, rapido, hecho.',
+    'Tu rutina de creatina esta esperando una confirmacion pequena.',
+    '{nickname}, no hace falta pensarlo mucho: creatina tomada, habito reforzado.',
+    'Un check simple para cerrar el pendiente de creatina de hoy.',
+    'Constancia antes que perfeccion: registra tu creatina si ya toca.',
+];
+
+const pendingWaterMessages = [
+    '{nickname}, tienes agua pendiente. Si ya la tomaste, marcala y celebra ese avance.',
+    'Ese recordatorio de agua sigue abierto. Puedes completarlo u omitirlo sin culpa.',
+    'Pequena revision: confirma el agua pendiente y deja limpio el dia.',
+    'A veces se olvida registrar, no pasa nada. Cierra el pendiente cuando puedas.',
+];
+
+const pendingCreatineMessages = [
+    '{nickname}, la creatina quedo pendiente. Si ya la tomaste, registrala ahora.',
+    'Tienes una creatina esperando confirmacion. Un toque y queda listo.',
+    'No buscamos perfeccion, buscamos continuidad. Revisa tu creatina pendiente.',
+    'Ese pendiente de creatina se puede cerrar en segundos.',
 ];
 
 function randomItem<T>(items: T[]): T {
@@ -128,6 +151,31 @@ function fillTemplate(message: string, nickname?: string | null) {
     const safeNickname = nickname?.trim() || DEFAULT_NICKNAME;
 
     return message.replaceAll('{nickname}', safeNickname);
+}
+
+function getReminderMoment(now?: Date, timezone?: string): ReminderMoment | null {
+    if (!now || !timezone) return null;
+    const hour = getZonedParts(now, timezone).hour;
+    if (hour < 11) return 'morning';
+    if (hour < 15) return 'midday';
+    if (hour < 18) return 'afternoon';
+    return 'evening';
+}
+
+function messagePoolForMoment(now?: Date, timezone?: string) {
+    const moment = getReminderMoment(now, timezone);
+    return moment ? [...hydrationMessagesByMoment[moment], ...hydrationMessages] : hydrationMessages;
+}
+
+type ReminderMessageOptions = boolean | {
+    isLastReminder?: boolean;
+    now?: Date;
+    timezone?: string;
+};
+
+function normalizeReminderOptions(options?: ReminderMessageOptions) {
+    if (typeof options === 'boolean') return { isLastReminder: options };
+    return options ?? {};
 }
 
 export function isLastReminderOfDay(
@@ -147,26 +195,56 @@ export function buildReminderMessage(
     remainingMl: number,
     consumedTodayMl: number,
     goalMl: number,
-    isLastReminder = false,
+    options?: ReminderMessageOptions,
 ) {
     const nickname = name || DEFAULT_NICKNAME;
+    const { isLastReminder = false, now, timezone } = normalizeReminderOptions(options);
 
     if (isLastReminder) {
         return {
-            title: 'Cerramos el día',
+            title: 'Cerramos el dia',
             body: fillTemplate(randomItem(finalDayMessages), nickname),
         };
     }
 
     if (remainingMl <= 0) {
         return {
-            title: 'Meta de hidratación cumplida',
-            body: `${nickname}, ya completaste la meta de hoy. Mantén un consumo normal y evita excederte.`,
+            title: 'Meta de hidratacion cumplida',
+            body: `${nickname}, ya completaste la meta de hoy. Manten un consumo normal y evita excederte.`,
         };
     }
 
+    const percentage = goalMl > 0 ? Math.min(100, Math.round((consumedTodayMl / goalMl) * 100)) : 0;
+    const title = percentage >= 60 ? 'Buen ritmo de agua' : 'Hora de tomar agua';
+
     return {
-        title: 'Hora de tomar agua',
-        body: fillTemplate(randomItem(hydrationMessages), nickname),
+        title,
+        body: fillTemplate(randomItem(messagePoolForMoment(now, timezone)), nickname),
+    };
+}
+
+export function buildCreatineReminderMessage(
+    name: string | null | undefined,
+    doseText?: string | null,
+) {
+    const nickname = name || DEFAULT_NICKNAME;
+    const doseCopy = doseText ? ` (${doseText})` : '';
+
+    return {
+        title: 'Recordatorio de creatina',
+        body: `${fillTemplate(randomItem(creatineMessages), nickname)}${doseCopy}`,
+    };
+}
+
+export function buildPendingNudgeMessage(
+    name: string | null | undefined,
+    type: 'WATER' | 'CREATINE',
+) {
+    const nickname = name || DEFAULT_NICKNAME;
+    const isWater = type === 'WATER';
+
+    return {
+        title: isWater ? 'Agua pendiente' : 'Creatina pendiente',
+        body: fillTemplate(randomItem(isWater ? pendingWaterMessages : pendingCreatineMessages), nickname),
     };
 }
