@@ -285,7 +285,6 @@ export async function buildDashboard(profile: HydrationProfile) {
             percentage,
             status,
             nextReminder: getNextReminderLabel(now, profile.timezone, profile.reminderStartTime, profile.reminderEndTime, profile.reminderIntervalMinutes, profile.lastReminderSentAt),
-            disclaimer: 'HydraCare es una herramienta de hábitos y seguimiento. Sus datos son estimaciones generales y no reemplazan orientación profesional.',
         },
         todayLogs: todayLogs.map((log) => serializeDate(log)),
         weekly,
